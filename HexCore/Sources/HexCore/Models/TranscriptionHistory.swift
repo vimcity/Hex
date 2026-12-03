@@ -3,6 +3,7 @@ import Foundation
 public struct Transcript: Codable, Equatable, Identifiable, Sendable {
     public var id: UUID
     public var timestamp: Date
+    public var originalText: String? = nil
     public var text: String
     public var audioPath: URL
     public var duration: TimeInterval

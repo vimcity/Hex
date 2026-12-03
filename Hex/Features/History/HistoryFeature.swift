@@ -233,6 +233,15 @@ struct TranscriptView: View {
 				.padding(.trailing, 40) // Space for buttons
 				.padding(12)
 
+            if let original = transcript.originalText {
+                DisclosureGroup("Original dictation") {
+                    Text(original).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
+            }
+
 			Divider()
 
 			HStack {

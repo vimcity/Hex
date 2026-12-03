@@ -35,6 +35,7 @@ struct SettingsView: View {
 				MicrophoneSelectionSectionView(store: store)
 			}
 
+			TranscriptCleanupSectionView(store: store)
 			SoundSectionView(store: store)
 			GeneralSectionView(store: store)
 			HistorySectionView(store: store)

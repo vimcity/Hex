@@ -18,7 +18,7 @@ private let transcriptionFeatureLogger = HexLog.transcription
 @Reducer
 struct TranscriptionFeature {
   @ObservableState
-  struct State {
+  struct State: Equatable {
     var isRecording: Bool = false
     var isTranscribing: Bool = false
     var isPrewarming: Bool = false
@@ -52,6 +52,7 @@ struct TranscriptionFeature {
     // Transcription result flow
     case transcriptionResult(String, URL, TimeInterval)
     case transcriptionError(Error, URL?)
+    case transcriptDelivered
 
     // Model availability
     case modelMissing
@@ -72,6 +73,8 @@ struct TranscriptionFeature {
   @Dependency(\.sleepManagement) var sleepManagement
   @Dependency(\.date.now) var now
   @Dependency(\.transcriptPersistence) var transcriptPersistence
+  @Dependency(\.voiceWorkbench) var voiceWorkbench
+  @Dependency(\.transcriptCleanup) var transcriptCleanup
 
   var body: some ReducerOf<Self> {
     Reduce { state, action in
@@ -122,6 +125,10 @@ struct TranscriptionFeature {
 
       case let .transcriptionError(error, audioURL):
         return handleTranscriptionError(&state, error: error, audioURL: audioURL)
+
+      case .transcriptDelivered:
+        state.isTranscribing = false
+        return .none
 
       case .modelMissing:
         return .none
@@ -191,22 +198,17 @@ private extension TranscriptionFeature {
             return false
           }
 
-          // Process the key event
-          switch hotKeyProcessor.process(keyEvent: keyEvent) {
-          case .startRecording:
-            // If double-tap lock is triggered, we start recording immediately
-            if hotKeyProcessor.state == .doubleTapLock {
-              Task { await send(.startRecording) }
-            } else {
-              Task { await send(.hotKeyPressed) }
-            }
+		  // Process the key event
+		  switch hotKeyProcessor.process(keyEvent: keyEvent) {
+		  case .startRecording:
+			Task { await send(.hotKeyPressed) }
             // If the hotkey is purely modifiers, return false to keep it from interfering with normal usage
             // But if useDoubleTapOnly is true, always intercept the key
             return useDoubleTapOnly || keyEvent.key != nil
 
           case .stopRecording:
             Task { await send(.hotKeyReleased) }
-            return false // or `true` if you want to intercept
+            return hotKeyProcessor.shouldSuppressStopEvent(keyEvent)
 
           case .cancel:
             Task { await send(.cancel) }
@@ -353,10 +355,23 @@ private extension TranscriptionFeature {
       return handleDiscard(&state)
     }
 
+    let model = state.hexSettings.selectedModel
+    guard !model.isEmpty else {
+      // Defense-in-depth: handleStartRecording already blocks recording when the
+      // bootstrap state says no model is ready, but settings can change while a
+      // recording is in flight (or the in-memory bootstrap default can race a
+      // cold launch). Never hand an empty model name to the transcriber: it
+      // silently produces nothing (or junk like "[BLANK_AUDIO]").
+      transcriptionFeatureLogger.error("Recording stopped with no transcription model selected; discarding audio")
+      return .merge(
+        handleDiscard(&state),
+        .send(.modelMissing)
+      )
+    }
+
     // Otherwise, proceed to transcription
     state.isTranscribing = true
     state.error = nil
-    let model = state.hexSettings.selectedModel
     let language = state.hexSettings.outputLanguage
 
     state.isPrewarming = true
@@ -374,7 +389,23 @@ private extension TranscriptionFeature {
           }
         }
         do {
-          let capturedURL = await recording.stopRecording()
+          let stopResult = await recording.stopRecording()
+          let capturedURL: URL
+          switch stopResult {
+          case let .captured(url):
+            capturedURL = url
+          case .ignored(.staleSession):
+            transcriptionFeatureLogger.notice("Ignoring transcription stop superseded by a newer recording session")
+            return
+          case .ignored(.noActiveRecording):
+            transcriptionFeatureLogger.error("Recording stopped without captured audio")
+            await send(.transcriptionError(RecordingFailure.noCapturedAudio, nil))
+            return
+          case let .failed(error):
+            transcriptionFeatureLogger.error("Recording stop failed: \(error.localizedDescription)")
+            await send(.transcriptionError(error, nil))
+            return
+          }
           audioURL = capturedURL
           guard !Task.isCancelled else { return }
           soundEffect.play(.stopRecording)
@@ -463,20 +494,47 @@ private extension TranscriptionFeature {
       }
     }
 
+    let cleanupSettings = state.hexSettings.transcriptCleanup
+    let shouldClean = cleanupSettings.isEnabled && !state.isRemappingScratchpadFocused
+    let lowercase = state.hexSettings.lowercaseTranscripts && !state.isRemappingScratchpadFocused
+    let removePunctuation = state.hexSettings.removePunctuation && !state.isRemappingScratchpadFocused
+    state.isTranscribing = shouldClean
     let sourceAppBundleID = state.sourceAppBundleID
     let sourceAppName = state.sourceAppName
     let transcriptionHistory = state.$transcriptionHistory
 
     return .run { send in
       do {
+        var output = modifiedResult
+        if shouldClean {
+          let started = ContinuousClock.now
+          do {
+            output = try await transcriptCleanup.clean(modifiedResult, cleanupSettings, remappings)
+            transcriptionFeatureLogger.info("Local cleanup completed in \(String(describing: started.duration(to: .now)), privacy: .public)")
+          } catch {
+            try Task.checkCancellation()
+            transcriptionFeatureLogger.warning("Local cleanup unavailable; keeping original transcript. Reason: \(error.localizedDescription, privacy: .private)")
+          }
+        }
+        try Task.checkCancellation()
+        output = TranscriptFormattingApplier.apply(output, lowercase: lowercase, removePunctuation: removePunctuation)
+        guard !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+          FileManager.default.removeItemIfExists(at: audioURL)
+          if shouldClean { await send(.transcriptDelivered) }
+          return
+        }
         try await finalizeRecordingAndStoreTranscript(
-          result: modifiedResult,
+          result: output,
+          originalText: shouldClean ? result : nil,
           duration: duration,
           sourceAppBundleID: sourceAppBundleID,
           sourceAppName: sourceAppName,
           audioURL: audioURL,
           transcriptionHistory: transcriptionHistory
         )
+        if shouldClean { await send(.transcriptDelivered) }
+      } catch is CancellationError {
+        FileManager.default.removeItemIfExists(at: audioURL)
       } catch {
         await send(.transcriptionError(error, audioURL))
       }
@@ -503,6 +561,7 @@ private extension TranscriptionFeature {
   /// Move file to permanent location, create a transcript record, paste text, and play sound.
   func finalizeRecordingAndStoreTranscript(
     result: String,
+    originalText: String?,
     duration: TimeInterval,
     sourceAppBundleID: String?,
     sourceAppName: String?,
@@ -512,7 +571,7 @@ private extension TranscriptionFeature {
     @Shared(.hexSettings) var hexSettings: HexSettings
 
     if hexSettings.saveTranscriptionHistory {
-      let transcript = try await transcriptPersistence.save(
+      var transcript = try await transcriptPersistence.save(
         result,
         audioURL,
         duration,
@@ -520,6 +579,7 @@ private extension TranscriptionFeature {
         sourceAppName
       )
 
+      transcript.originalText = originalText
       transcriptionHistory.withLock { history in
         history.history.insert(transcript, at: 0)
 
@@ -539,6 +599,7 @@ private extension TranscriptionFeature {
 
     await pasteboard.paste(result)
     soundEffect.play(.pasteTranscript)
+    await voiceWorkbench.submitTranscript(result)
   }
 }
 
@@ -562,10 +623,12 @@ private extension TranscriptionFeature {
           return
         }
         // Stop the recording to release microphone access
-        let url = await recording.stopRecording()
-        guard !Task.isCancelled else { return }
-        FileManager.default.removeItemIfExists(at: url)
-        soundEffect.play(.cancel)
+		let result = await recording.stopRecording()
+		if case let .captured(url) = result {
+		  FileManager.default.removeItemIfExists(at: url)
+		}
+		guard !Task.isCancelled else { return }
+		soundEffect.play(.cancel)
       }
       .cancellable(id: CancelID.recordingCleanup, cancelInFlight: true)
     )
@@ -581,9 +644,11 @@ private extension TranscriptionFeature {
       .run { [sleepManagement] _ in
         // Allow system to sleep again
         await sleepManagement.allowSleep()
-        let url = await recording.stopRecording()
-        guard !Task.isCancelled else { return }
-        FileManager.default.removeItemIfExists(at: url)
+		let result = await recording.stopRecording()
+		if case let .captured(url) = result {
+		  FileManager.default.removeItemIfExists(at: url)
+		}
+		guard !Task.isCancelled else { return }
       }
       .cancellable(id: CancelID.recordingCleanup, cancelInFlight: true)
     )

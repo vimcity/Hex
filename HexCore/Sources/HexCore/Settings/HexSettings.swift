@@ -48,6 +48,9 @@ public struct HexSettings: Codable, Equatable, Sendable {
 	public var wordRemovalsEnabled: Bool
 	public var wordRemovals: [WordRemoval]
 	public var wordRemappings: [WordRemapping]
+	public var lowercaseTranscripts: Bool
+	public var removePunctuation: Bool
+	public var transcriptCleanup = TranscriptCleanupSettings()
 
 	private mutating func normalizeHotKeySettings() {
 		if !doubleTapLockEnabled {
@@ -70,21 +73,23 @@ public struct HexSettings: Codable, Equatable, Sendable {
 		preventSystemSleep: Bool = true,
 		recordingAudioBehavior: RecordingAudioBehavior = .doNothing,
 		minimumKeyTime: Double = HexCoreConstants.defaultMinimumKeyTime,
-		copyToClipboard: Bool = false,
-		superFastModeEnabled: Bool = true,
-		singleTapLockEnabled: Bool = false,
+		copyToClipboard: Bool = true,
+		superFastModeEnabled: Bool = false,
+		singleTapLockEnabled: Bool = true,
 		useDoubleTapOnly: Bool = false,
 		doubleTapLockEnabled: Bool = true,
 		outputLanguage: String? = nil,
 		selectedMicrophoneID: String? = nil,
-		saveTranscriptionHistory: Bool = true,
+		saveTranscriptionHistory: Bool = false,
 		maxHistoryEntries: Int? = nil,
 		pasteLastTranscriptHotkey: HotKey? = HexSettings.defaultPasteLastTranscriptHotkey,
 		hasCompletedModelBootstrap: Bool = false,
 		hasCompletedStorageMigration: Bool = false,
 		wordRemovalsEnabled: Bool = false,
 		wordRemovals: [WordRemoval] = HexSettings.defaultWordRemovals,
-		wordRemappings: [WordRemapping] = []
+		wordRemappings: [WordRemapping] = [],
+		lowercaseTranscripts: Bool = false,
+		removePunctuation: Bool = false
 	) {
 		self.soundEffectsEnabled = soundEffectsEnabled
 		self.soundEffectsVolume = soundEffectsVolume
@@ -111,6 +116,8 @@ public struct HexSettings: Codable, Equatable, Sendable {
 		self.wordRemovalsEnabled = wordRemovalsEnabled
 		self.wordRemovals = wordRemovals
 		self.wordRemappings = wordRemappings
+		self.lowercaseTranscripts = lowercaseTranscripts
+		self.removePunctuation = removePunctuation
 		normalizeHotKeySettings()
 	}
 
@@ -160,6 +167,9 @@ private enum HexSettingKey: String, CodingKey, CaseIterable {
 	case wordRemovalsEnabled
 	case wordRemovals
 	case wordRemappings
+	case lowercaseTranscripts
+	case removePunctuation
+	case transcriptCleanup
 }
 
 private struct SettingsField<Value: Codable & Sendable> {
@@ -243,9 +253,9 @@ private enum HexSettingsSchema {
 			}
 		).eraseToAny(),
 		SettingsField(.minimumKeyTime, keyPath: \.minimumKeyTime, default: defaults.minimumKeyTime).eraseToAny(),
-		SettingsField(.copyToClipboard, keyPath: \.copyToClipboard, default: defaults.copyToClipboard).eraseToAny(),
-		SettingsField(.superFastModeEnabled, keyPath: \.superFastModeEnabled, default: defaults.superFastModeEnabled).eraseToAny(),
-		SettingsField(.singleTapLockEnabled, keyPath: \.singleTapLockEnabled, default: defaults.singleTapLockEnabled).eraseToAny(),
+		SettingsField(.copyToClipboard, keyPath: \.copyToClipboard, default: false).eraseToAny(),
+		SettingsField(.superFastModeEnabled, keyPath: \.superFastModeEnabled, default: true).eraseToAny(),
+		SettingsField(.singleTapLockEnabled, keyPath: \.singleTapLockEnabled, default: false).eraseToAny(),
 		SettingsField(.useDoubleTapOnly, keyPath: \.useDoubleTapOnly, default: defaults.useDoubleTapOnly).eraseToAny(),
 		SettingsField(.doubleTapLockEnabled, keyPath: \.doubleTapLockEnabled, default: defaults.doubleTapLockEnabled).eraseToAny(),
 		SettingsField(
@@ -264,7 +274,7 @@ private enum HexSettingsSchema {
 				try container.encodeIfPresent(value, forKey: key)
 			}
 		).eraseToAny(),
-		SettingsField(.saveTranscriptionHistory, keyPath: \.saveTranscriptionHistory, default: defaults.saveTranscriptionHistory).eraseToAny(),
+		SettingsField(.saveTranscriptionHistory, keyPath: \.saveTranscriptionHistory, default: true).eraseToAny(),
 		SettingsField(
 			.maxHistoryEntries,
 			keyPath: \.maxHistoryEntries,
@@ -293,6 +303,9 @@ private enum HexSettingsSchema {
 			.wordRemappings,
 			keyPath: \.wordRemappings,
 			default: defaults.wordRemappings
-		).eraseToAny()
+		).eraseToAny(),
+		SettingsField(.lowercaseTranscripts, keyPath: \.lowercaseTranscripts, default: defaults.lowercaseTranscripts).eraseToAny(),
+		SettingsField(.removePunctuation, keyPath: \.removePunctuation, default: defaults.removePunctuation).eraseToAny(),
+		SettingsField(.transcriptCleanup, keyPath: \.transcriptCleanup, default: defaults.transcriptCleanup).eraseToAny()
 	]
 }

@@ -3,7 +3,7 @@
 set -euo pipefail
 
 repo_root=${0:A:h:h}
-derived_data_path=$(mktemp -d "${TMPDIR%/}/hex-personal-build.XXXXXX")
+derived_data_path="$repo_root/.build/DerivedData"
 built_app="$derived_data_path/Build/Products/Release/Hex.app"
 install_root="$HOME/Applications"
 display_name="${HEX_PERSONAL_APP_NAME:-Hex Personal}"
@@ -11,17 +11,20 @@ dest_app="$install_root/$display_name.app"
 plist="$dest_app/Contents/Info.plist"
 bundle_id="${HEX_PERSONAL_BUNDLE_ID:-com.vimcity.Hex.personal}"
 
-cleanup() {
-  rm -rf "$derived_data_path"
-}
-
-trap cleanup EXIT
-
 cd "$repo_root"
 
-mkdir -p "$install_root"
+mkdir -p "$install_root" "$derived_data_path"
 
-xcodebuild -scheme Hex -configuration Release -derivedDataPath "$derived_data_path" build
+xcodebuild \
+  -scheme Hex \
+  -configuration Release \
+  -derivedDataPath "$derived_data_path" \
+  -skipMacroValidation \
+  -skipPackagePluginValidation \
+  CODE_SIGN_IDENTITY="-" \
+  CODE_SIGNING_ALLOWED=YES \
+  DEVELOPMENT_TEAM="" \
+  build
 
 rm -rf "$dest_app"
 cp -R "$built_app" "$dest_app"

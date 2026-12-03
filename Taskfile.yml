@@ -1,0 +1,29 @@
+version: '3'
+
+tasks:
+  test:cleanup:
+    desc: Run local cleanup and glossary tests
+    dir: HexCore
+    cmds:
+      - swift test --filter 'TranscriptCleanupTests|PersonalGlossaryTests'
+
+  install:
+    desc: Build and install Hex to /Applications
+    cmds:
+      - ./dev/install-cleanup.sh
+
+  sync:
+    desc: Merge upstream changes without installing
+    cmds:
+      - ./dev/sync-upstream.sh --no-install
+
+  sync:check:
+    desc: Check upstream changes without merging
+    cmds:
+      - ./dev/check-upstream.sh
+
+  test:
+    desc: Run HexCore unit tests
+    dir: HexCore
+    cmds:
+      - swift test

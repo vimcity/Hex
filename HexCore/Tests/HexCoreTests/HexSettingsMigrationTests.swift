@@ -26,6 +26,8 @@ final class HexSettingsMigrationTests: XCTestCase {
 		XCTAssertEqual(decoded.maxHistoryEntries, 10)
 		XCTAssertEqual(decoded.hasCompletedModelBootstrap, true)
 		XCTAssertEqual(decoded.hasCompletedStorageMigration, true)
+		XCTAssertFalse(decoded.lowercaseTranscripts)
+		XCTAssertFalse(decoded.removePunctuation)
 	}
 
 	func testEncodeDecodeRoundTripPreservesDefaults() throws {
@@ -35,12 +37,31 @@ final class HexSettingsMigrationTests: XCTestCase {
 		XCTAssertEqual(decoded, settings)
 	}
 
-	func testNewSettingsEnableSuperFastModeByDefault() {
-		XCTAssertTrue(HexSettings().superFastModeEnabled)
+	func testNewSettingsDefaultToToggleRecording() {
+		XCTAssertTrue(HexSettings().singleTapLockEnabled)
+	}
+
+	func testLegacySettingsWithoutToggleKeepOldBehavior() throws {
+		let settings = try JSONDecoder().decode(HexSettings.self, from: Data("{}".utf8))
+		XCTAssertFalse(settings.singleTapLockEnabled)
+	}
+
+	func testNewSettingsDefaultToPrivateHistoryAndClipboardCopy() {
+		let settings = HexSettings()
+		XCTAssertFalse(settings.saveTranscriptionHistory)
+		XCTAssertFalse(settings.superFastModeEnabled)
+		XCTAssertTrue(settings.copyToClipboard)
+	}
+
+	func testMissingLegacyKeysRetainPreviousDefaults() throws {
+		let settings = try JSONDecoder().decode(HexSettings.self, from: Data("{}".utf8))
+		XCTAssertTrue(settings.saveTranscriptionHistory)
+		XCTAssertTrue(settings.superFastModeEnabled)
+		XCTAssertFalse(settings.copyToClipboard)
 	}
 
 	func testInitNormalizesDoubleTapOnlyWhenLockDisabled() {
-		let settings = HexSettings(useDoubleTapOnly: true, doubleTapLockEnabled: false)
+		let settings = HexSettings(singleTapLockEnabled: false, useDoubleTapOnly: true, doubleTapLockEnabled: false)
 
 		XCTAssertFalse(settings.useDoubleTapOnly)
 		XCTAssertFalse(settings.doubleTapLockEnabled)
@@ -80,7 +101,7 @@ final class HexSettingsMigrationTests: XCTestCase {
 	}
 
 	func testEncodeDecodeRoundTripPreservesNormalizedDoubleTapValues() throws {
-		let settings = HexSettings(useDoubleTapOnly: true, doubleTapLockEnabled: false)
+		let settings = HexSettings(singleTapLockEnabled: false, useDoubleTapOnly: true, doubleTapLockEnabled: false)
 		let data = try JSONEncoder().encode(settings)
 		let decoded = try JSONDecoder().decode(HexSettings.self, from: data)
 

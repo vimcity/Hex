@@ -54,7 +54,7 @@ struct HotKeySectionView: View {
 
             Label {
                 Toggle(
-                    "Lock on single tap",
+                    "Press to start and press again to stop",
                     isOn: Binding(
                         get: { store.hexSettings.singleTapLockEnabled },
                         set: { store.send(.setSingleTapLockEnabled($0)) }

@@ -305,6 +305,11 @@ public extension HotKeyProcessor {
 // MARK: - Core Logic
 
 extension HotKeyProcessor {
+    public func shouldSuppressStopEvent(_ event: KeyEvent) -> Bool {
+        guard let key = hotkey.key else { return false }
+        return event.key == key && event.modifiers.matchesExactly(hotkey.modifiers)
+    }
+
     private var isDoubleTapOnlyEnabledForCurrentHotkey: Bool {
         useDoubleTapOnly && doubleTapLockEnabled && hotkey.key != nil
     }

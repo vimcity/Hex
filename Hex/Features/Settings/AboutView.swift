@@ -20,6 +20,7 @@ struct AboutView: View {
                         viewModel.checkForUpdates()
                     }
                     .buttonStyle(.bordered)
+                    .disabled(!viewModel.canCheckForUpdates)
                 }
                 HStack {
                     Label("Changelog", systemImage: "doc.text")
@@ -46,8 +47,8 @@ struct AboutView: View {
                     Link("Become a Sponsor", destination: URL(string: "https://github.com/sponsors/kitlangton")!)
                 }
             }
-		}
-		.formStyle(.grouped)
-		.enableInjection()
-	}
+        }
+        .formStyle(.grouped)
+        .enableInjection()
+    }
 }

@@ -9,11 +9,16 @@ public struct TranscriptCleanupSettings: Codable, Equatable, Sendable {
     public var stylePrompt = Self.defaultStylePrompt
     public var glossaryPath: String? = nil
     public var glossaryBookmark: Data? = nil
+    /// Skip AI cleanup for dictations shorter than this many words; 0 cleans everything.
+    /// Short utterances have little to clean and are where the model most often
+    /// mistakes the dictation for a request directed at it.
+    public var minimumWordsForCleanup = Self.defaultMinimumWordsForCleanup
+    public static let defaultMinimumWordsForCleanup = 20
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case isEnabled, baseURL, model, stylePrompt, glossaryPath, glossaryBookmark, useNonThinkingOptions
+        case isEnabled, baseURL, model, stylePrompt, glossaryPath, glossaryBookmark, useNonThinkingOptions, minimumWordsForCleanup
     }
 
     public init(from decoder: Decoder) throws {
@@ -25,6 +30,7 @@ public struct TranscriptCleanupSettings: Codable, Equatable, Sendable {
         glossaryPath = try container.decodeIfPresent(String.self, forKey: .glossaryPath)
         glossaryBookmark = try container.decodeIfPresent(Data.self, forKey: .glossaryBookmark)
         useNonThinkingOptions = try container.decodeIfPresent(Bool.self, forKey: .useNonThinkingOptions) ?? true
+        minimumWordsForCleanup = try container.decodeIfPresent(Int.self, forKey: .minimumWordsForCleanup) ?? Self.defaultMinimumWordsForCleanup
     }
 }
 
@@ -107,6 +113,10 @@ public enum TranscriptCleanup {
         }
         if let originalText { try validate(text, originalText: originalText) }
         return text
+    }
+
+    public static func wordCount(_ text: String) -> Int {
+        text.split(whereSeparator: \.isWhitespace).count
     }
 
     public static func validate(_ output: String, originalText: String) throws {

@@ -34,6 +34,11 @@ class HexAppDelegate: NSObject, NSApplicationDelegate {
 
 		// Set activation policy first
 		updateAppMode()
+		// SwiftUI finishes configuring its scenes right after launch and can reset the
+		// activation policy; re-assert on the next runloop so the dock icon honors the setting.
+		Task {
+			await updateAppMode()
+		}
 
 		// Add notification observer
 		NotificationCenter.default.addObserver(
@@ -132,6 +137,14 @@ class HexAppDelegate: NSObject, NSApplicationDelegate {
 		settingsWindow.setFrameAutosaveName("Settings")
 		settingsWindow.center()
 		settingsWindow.toolbarStyle = NSWindow.ToolbarStyle.unified
+		// Re-assert the activation policy when the window closes so a transient dock
+		// presence doesn't linger after the user dismisses the window.
+		NotificationCenter.default.addObserver(
+			self,
+			selector: #selector(handleSettingsWindowWillClose),
+			name: NSWindow.willCloseNotification,
+			object: settingsWindow
+		)
 		settingsWindow.makeKeyAndOrderFront(nil)
 		NSApp.activate(ignoringOtherApps: true)
 		self.settingsWindow = settingsWindow
@@ -145,6 +158,12 @@ class HexAppDelegate: NSObject, NSApplicationDelegate {
 
 	@objc private func handlePresentSettingsWindow() {
 		presentSettingsView()
+	}
+
+	@objc private func handleSettingsWindowWillClose() {
+		Task {
+			await updateAppMode()
+		}
 	}
 
 	@MainActor

@@ -67,7 +67,7 @@ public struct HexSettings: Codable, Equatable, Sendable {
 		soundEffectsVolume: Double = HexSettings.baseSoundEffectsVolume,
 		hotkey: HotKey = .init(key: nil, modifiers: [.option]),
 		openOnLogin: Bool = false,
-		showDockIcon: Bool = true,
+		showDockIcon: Bool = false,
 		selectedModel: String = ParakeetModel.multilingualV3.identifier,
 		useClipboardPaste: Bool = true,
 		preventSystemSleep: Bool = true,

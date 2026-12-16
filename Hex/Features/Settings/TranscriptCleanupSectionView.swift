@@ -18,6 +18,11 @@ struct TranscriptCleanupSectionView: View {
             Toggle("Clean up dictation before pasting", isOn: setting(\.isEnabled))
             Text("Uses a running local OpenAI-compatible server after transcription. Adds latency; failures keep your original text. Hex does not download or start the cleanup model.")
                 .settingsCaption()
+            Stepper(value: setting(\.minimumWordsForCleanup), in: 0...50) {
+                Text("Skip AI cleanup for dictations under \(store.hexSettings.transcriptCleanup.minimumWordsForCleanup) words")
+            }
+            Text("Shorter dictations paste as-is without the AI step. Set to 0 to always clean up. Short utterances have little to clean and are where the model most often replies instead of editing.")
+                .settingsCaption()
             TextField("Local server base URL (e.g. http://127.0.0.1:1234/v1)", text: setting(\.baseURL))
             TextField("Served model ID", text: setting(\.model))
             Toggle("Send non-thinking options", isOn: setting(\.useNonThinkingOptions))
@@ -78,6 +83,7 @@ struct TranscriptCleanupSectionView: View {
             Text("Dictionary: add heard → preferred spelling under Word rules → Replacements. Rules run once before cleanup; preferred spellings are included in the prompt. Preview shows rules only, not AI cleanup.")
                 .settingsCaption()
         }
+        .onAppear { refreshGlossaryStatus() }
         .fileImporter(isPresented: $selectingGlossary, allowedContentTypes: [.data]) { result in
             do {
                 let url = try result.get()
@@ -94,6 +100,20 @@ struct TranscriptCleanupSectionView: View {
             } catch {
                 glossaryStatus = "Could not load dictionary. Select a readable UTF-8 .txt or .org file (up to 512 KB)."
             }
+        }
+    }
+
+    private func refreshGlossaryStatus() {
+        let settings = store.hexSettings.transcriptCleanup
+        guard settings.glossaryPath != nil || settings.glossaryBookmark != nil else {
+            glossaryStatus = ""
+            return
+        }
+        do {
+            let entries = try PersonalGlossary.load(path: settings.glossaryPath, bookmark: settings.glossaryBookmark)
+            glossaryStatus = "Dictionary loaded: \(entries.count) terms."
+        } catch {
+            glossaryStatus = "Dictionary could not be loaded. Choose the file again to re-grant access."
         }
     }
 

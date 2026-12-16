@@ -495,7 +495,9 @@ private extension TranscriptionFeature {
     }
 
     let cleanupSettings = state.hexSettings.transcriptCleanup
-    let shouldClean = cleanupSettings.isEnabled && !state.isRemappingScratchpadFocused
+    let shouldClean = cleanupSettings.isEnabled
+        && !state.isRemappingScratchpadFocused
+        && TranscriptCleanup.wordCount(modifiedResult) >= cleanupSettings.minimumWordsForCleanup
     let lowercase = state.hexSettings.lowercaseTranscripts && !state.isRemappingScratchpadFocused
     let removePunctuation = state.hexSettings.removePunctuation && !state.isRemappingScratchpadFocused
     state.isTranscribing = shouldClean

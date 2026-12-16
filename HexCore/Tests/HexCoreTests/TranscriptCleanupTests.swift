@@ -17,6 +17,20 @@ final class TranscriptCleanupTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(HexSettings.self, from: data), settings)
     }
 
+    func testMinimumWordsForCleanupDefaultsAndDecodes() throws {
+        XCTAssertEqual(TranscriptCleanupSettings().minimumWordsForCleanup, 20)
+        let withoutField = #"{"isEnabled":true,"baseURL":"http://localhost:8001/v1","model":"m"}"#
+        XCTAssertEqual(try JSONDecoder().decode(TranscriptCleanupSettings.self, from: Data(withoutField.utf8)).minimumWordsForCleanup, 20)
+        let withField = #"{"isEnabled":true,"baseURL":"http://localhost:8001/v1","model":"m","minimumWordsForCleanup":0}"#
+        XCTAssertEqual(try JSONDecoder().decode(TranscriptCleanupSettings.self, from: Data(withField.utf8)).minimumWordsForCleanup, 0)
+    }
+
+    func testWordCountHelper() {
+        XCTAssertEqual(TranscriptCleanup.wordCount(""), 0)
+        XCTAssertEqual(TranscriptCleanup.wordCount("one two three"), 3)
+        XCTAssertEqual(TranscriptCleanup.wordCount("  um  so basically  "), 3)
+    }
+
     func testRequestUsesLocalServerAndDictionary() throws {
         var settings = TranscriptCleanupSettings()
         settings.baseURL = "http://127.0.0.1:8001/v1"
